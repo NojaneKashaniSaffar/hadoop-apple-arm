@@ -26,11 +26,12 @@ From the folder `base-ubuntu-idle/`, build the image that keeps VMs alive indefi
 
 ```bash
 container build --no-cache -t localhost/base-ubuntu-idle:latest .
+```
 
 This base image:
-	•	Forces IPv4 for APT
-	•	Installs minimal system tools
-	•	Uses idle.sh as entrypoint (runs sleep infinity)
+- Forces IPv4 for APT
+- Installs minimal system tools
+- Uses `idle.sh` as entrypoint (runs `sleep infinity`)
 
 ---
 
@@ -41,15 +42,18 @@ Run the setup script from your project root:
 
 ```bash
 bash scripts/setup-idle.sh
+```
 
 This script will:
-	1.	Remove old containers (if they exist)
-	2.	Create new VMs: namenode, datanode, resourcemanager, nodemanager
-	3.	Keep them idle and running
+1. Remove old containers (if they exist)
+2. Create new VMs: `namenode`, `datanode`, `resourcemanager`, `nodemanager`
+3. Keep them idle and running
 
 Check that all four are up:
 
+```bash
 container list
+```
 
 ---
 
@@ -62,10 +66,12 @@ Run:
 
 ```bash
 bash scripts/refresh-hosts.sh
+```
 
 This script:
-	•	Reads each container’s IP with container list
-	•	Updates /etc/hosts inside every VM
+- Reads each container’s IP with `container list`
+- Updates `/etc/hosts` inside every VM
+
 So each hostname (namenode, datanode, resourcemanager, nodemanager) resolves correctly.
 
 ---
@@ -77,11 +83,12 @@ Do the following **for all four roles** (`namenode`, `datanode`, `resourcemanage
 ### 1️⃣ Install Dependencies
 ```bash
 container exec <role> bash -lc "bash -s" < role-setup/install-deps.sh
+```
 
 This installs:
-	•	openjdk-11-jdk-headless
-	•	wget, curl, python3, ca-certificates, iputils-ping
-	•	For RM/NM: libjakarta-servlet-api-java (required for YARN webapps)
+- `openjdk-11-jdk-headless`
+- `wget`, `curl`, `python3`, `ca-certificates`, `iputils-ping`
+- For RM/NM: `libjakarta-servlet-api-java` (required for YARN webapps)
 
 ### 2️⃣ Install Hadoop via Curl
 
@@ -89,20 +96,24 @@ Run this command for each container (namenode, datanode, resourcemanager, nodema
 
 ```bash
 container exec <role> bash -lc "bash -s" < role-setup/install-hadoop.sh
+```
 
 This script:
-	•	Downloads Hadoop 3.2.1 directly from the official Apache mirror using curl
-	•	Extracts it under /opt/hadoop
-	•	Sets up the proper directory structure (/opt/hadoop/bin, /opt/hadoop/sbin, /opt/hadoop/etc/hadoop)
-	•	Cleans up temporary files after extraction
+- Downloads Hadoop 3.2.1 directly from the official Apache mirror using curl
+- Extracts it under `/opt/hadoop`
+- Sets up the proper directory structure (`/opt/hadoop/bin`, `/opt/hadoop/sbin`, `/opt/hadoop/etc/hadoop`)
+- Cleans up temporary files after extraction
 
 If you want to change the Hadoop version, modify the HADOOP_VERSION variable in install-hadoop.sh:
 
+```bash
 HADOOP_VERSION=3.2.1
 HADOOP_URL="https://archive.apache.org/dist/hadoop/common/hadoop-${HADOOP_VERSION}/hadoop-${HADOOP_VERSION}.tar.gz"
+```
 
 The install-hadoop.sh script should look like this:
 
+```bash
 #!/bin/bash
 set -e
 
@@ -122,14 +133,21 @@ mv $INSTALL_DIR/hadoop-${HADOOP_VERSION} $INSTALL_DIR/hadoop
 rm -f hadoop.tar.gz
 
 echo "✅ Hadoop ${HADOOP_VERSION} installed in $INSTALL_DIR/hadoop"
+```
 
 When finished, verify installation inside the container:
-container exec <role> bash -lc "/opt/hadoop/bin/hadoop version"
 
+```bash
+container exec <role> bash -lc "/opt/hadoop/bin/hadoop version"
+```
+
+```text
 Hadoop 3.2.1
 Source code repository https://gitbox.apache.org/repos/asf/hadoop.git -r 3e3ecf63c3b
 Compiled by user on 2019-09-10
 Compiled on 2019-09-10T00:00Z
+```
+
 ⚠️ Note: The first curl may take time depending on your connection speed. The script automatically retries if the connection drops.
 
 ### 3️⃣ Set Environment Variables
@@ -138,6 +156,7 @@ Run the following command to configure persistent environment variables in each 
 
 ```bash
 container exec <role> bash -lc "bash -s" < role-setup/set-env.sh
+```
 
 This script appends the necessary exports into `/root/.bashrc` to ensure Hadoop and Java are available on every new shell session:
 
@@ -157,18 +176,22 @@ grep -qxF "export HADOOP_HOME=$HADOOP_PATH" ~/.bashrc || echo "export HADOOP_HOM
 grep -qxF 'export PATH=$JAVA_HOME/bin:$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH' ~/.bashrc || echo 'export PATH=$JAVA_HOME/bin:$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$PATH' >> ~/.bashrc
 
 echo "✅ Environment variables added successfully."
+```
 
 
 After execution, verify that everything is properly set inside the container:
 
 ```bash
 container exec <role> bash -lc "echo \$JAVA_HOME && echo \$HADOOP_HOME && hadoop version"
+```
 
 Expected output:
+```text
 /usr/lib/jvm/java-11-openjdk-arm64
 /opt/hadoop
 Hadoop 3.2.1
 ...
+```
 
 💡 If you use a different OpenJDK path (for example, /usr/lib/jvm/java-1.11.0-openjdk-arm64), adjust JAVA_PATH in the script accordingly.
 
@@ -179,6 +202,7 @@ Run the following command:
 
 ```bash
 container exec <role> bash -lc "bash -s" < role-setup/push-conf.sh
+```
 
 
 The `push-conf.sh` script replaces the default Hadoop configuration with your corrected versions for all roles (NameNode, DataNode, ResourceManager, NodeManager):
@@ -251,17 +275,21 @@ cat > $CONF_DIR/mapred-site.xml <<'EOF'
 EOF
 
 echo "✅ Hadoop configuration successfully deployed in $CONF_DIR"
+```
 
 After pushing the configuration, verify inside the container that your XMLs are correctly placed and readable:
 
 ```bash
 container exec <role> bash -lc "ls /opt/hadoop/etc/hadoop/*.xml"
+```
 
 Expected output:
+```text
 /opt/hadoop/etc/hadoop/core-site.xml
 /opt/hadoop/etc/hadoop/hdfs-site.xml
 /opt/hadoop/etc/hadoop/yarn-site.xml
 /opt/hadoop/etc/hadoop/mapred-site.xml
+```
 
 🧠 Each container uses the same set of configs, but the roles determine which services start (NameNode, DataNode, ResourceManager, NodeManager).
 These XMLs are designed for a single-node-per-VM distributed setup using Apple’s container isolation.
@@ -273,6 +301,7 @@ Run the following installation command in each role container:
 
 ```bash
 container exec <role> bash -lc "apt-get update && apt-get install -y openjdk-11-jdk-headless python3 wget ssh rsync vim curl iputils-ping ca-certificates && apt-get clean"
+```
 
 This step ensures that:
 - **Java 11** is installed and matches Hadoop’s compatibility.
@@ -285,10 +314,13 @@ You can verify installation success using:
 
 ```bash
 container exec <role> bash -lc "java -version && python3 --version && wget --version"
+```
 
+```text
 openjdk version "11.0.xx" 2025-xx-xx
 Python 3.10.x
 GNU Wget 1.21.x
+```
 
 💡 Once this setup is confirmed working on one container, repeat it on all four:
 namenode, datanode, resourcemanager, and nodemanager.
@@ -301,9 +333,11 @@ Run:
 
 ```bash
 bash launch.sh
+```
 
 Example content of launch.sh:
 
+```bash
 #!/bin/bash
 set -e
 
@@ -317,17 +351,23 @@ container exec nodemanager bash -c "/usr/local/bin/run-nodemanager.sh" &
 sleep 2
 
 echo "✅ All Hadoop services launched in silent mode."
+```
 
 You can verify that all services are running using:
-container list
 
+```bash
+container list
+```
+
+```text
 namenode         running  192.168.64.xx
 datanode         running  192.168.64.xx
 resourcemanager  running  192.168.64.xx
 nodemanager      running  192.168.64.xx
+```
 
-🧭 This launches all containers asynchronously and redirects logs to /opt/hadoop/logs/ inside each VM.
-You can inspect logs using container exec <role> cat /opt/hadoop/logs/<service>.log.
+🧭 This launches all containers asynchronously and redirects logs to `/opt/hadoop/logs/` inside each VM.
+You can inspect logs using `container exec <role> cat /opt/hadoop/logs/<service>.log`.
 
 
 ### 7️⃣ Verify Web UI Access
@@ -347,6 +387,7 @@ After startup, you can access the following web interfaces from your host:
 Example:
 ```bash
 container inspect namenode | grep Address
+```
 
 
 ### ✅ 8️⃣ Final Check
@@ -361,6 +402,7 @@ To test the cluster quickly, execute:
 
 ```bash
 container exec namenode bash -lc "/opt/hadoop/bin/hdfs dfs -mkdir /test && /opt/hadoop/bin/hdfs dfs -ls /"
+```
 
 If the output lists /test, your distributed filesystem is working 🎉.
 
@@ -373,6 +415,7 @@ Run the following command **after launching idle containers but before starting 
 
 ```bash
 bash refresh-hosts.sh
+```
 
 
 Here’s the content of `refresh-hosts.sh` — it automatically detects the IPs of each container  
@@ -414,6 +457,7 @@ for c in namenode datanode resourcemanager nodemanager; do
 done
 
 echo "✅ All /etc/hosts files synchronized."
+```
 
 
 After execution, validate that all containers can reach each other by hostname:
@@ -421,10 +465,13 @@ After execution, validate that all containers can reach each other by hostname:
 ```bash
 container exec namenode ping -c 1 datanode
 container exec resourcemanager ping -c 1 nodemanager
+```
 
 Expected:
+```text
 PING datanode (192.168.64.xx): 56 data bytes
 64 bytes from 192.168.64.xx: icmp_seq=0 ttl=64 time=0.2 ms
+```
 
 🧩 This step ensures stable communication across containers without manual IP updates.
 Run this script every time containers are restarted or recreated to maintain cluster integrity.
